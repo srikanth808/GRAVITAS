@@ -15,8 +15,13 @@ export default function UploadPage() {
   const supabase = getSupabaseBrowserClient();
 
   useEffect(() => {
+    const match = document.cookie.match(/(?:^|;\s*)gravitas_demo_user=([^;]+)/);
+    const demoEmail = match ? decodeURIComponent(match[1]) : undefined;
+
     supabase.auth.getUser().then(({ data }: { data: { user: { email?: string } | null } }) => {
-      setUserEmail(data.user?.email);
+      setUserEmail(data.user?.email ?? demoEmail);
+    }).catch(() => {
+      if (demoEmail) setUserEmail(demoEmail);
     });
     fetch('/api/stats')
       .then((r) => r.json())

@@ -1,9 +1,8 @@
 'use client';
 
-import { useEffect, useState, useCallback, Suspense } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import Link from 'next/link';
 import StatCard from '@/components/ui/StatCard';
 import IncidentTable from '@/components/ui/IncidentTable';
 import CrimeDonut from '@/components/charts/CrimeDonut';
@@ -33,32 +32,36 @@ function DashboardContent() {
     router.replace(`/dashboard?${params.toString()}`);
   };
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (search) params.set('search', search);
-      if (severity) params.set('severity', severity);
-      if (status) params.set('status', status);
+  useEffect(() => {
+    let cancelled = false;
+    async function loadData() {
+      try {
+        const params = new URLSearchParams();
+        if (search) params.set('search', search);
+        if (severity) params.set('severity', severity);
+        if (status) params.set('status', status);
 
-      const [incRes, statsRes] = await Promise.all([
-        fetch(`/api/incidents?${params.toString()}`),
-        fetch('/api/stats'),
-      ]);
+        const [incRes, statsRes] = await Promise.all([
+          fetch(`/api/incidents?${params.toString()}`),
+          fetch('/api/stats'),
+        ]);
 
-      if (incRes.ok) {
-        const d = await incRes.json();
-        setIncidents(d.incidents ?? []);
+        if (cancelled) return;
+
+        if (incRes.ok) {
+          const d = await incRes.json();
+          setIncidents(d.incidents ?? []);
+        }
+        if (statsRes.ok) {
+          setStats(await statsRes.json());
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-      if (statsRes.ok) {
-        setStats(await statsRes.json());
-      }
-    } finally {
-      setLoading(false);
     }
+    loadData();
+    return () => { cancelled = true; };
   }, [search, severity, status]);
-
-  useEffect(() => { fetchData(); }, [fetchData]);
 
   const inputStyle: React.CSSProperties = {
     background: '#111318',

@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import type { Entity, Tag } from '@/lib/types';
+import { getMockIncidents } from '@/lib/mockStore';
+import type { Entity, Incident, Tag } from '@/lib/types';
 import SeverityBadge from '@/components/ui/SeverityBadge';
 import BackButton from './BackButton';
 import { MapPin, Calendar, FileText, Tag as TagIcon, Users } from 'lucide-react';
@@ -20,24 +22,48 @@ export default async function IncidentDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const supabase = await createServerSupabaseClient();
+  const cookieStore = await cookies();
+  const demoCookie = cookieStore.get('gravitas_demo_user')?.value;
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) notFound();
+  let incident: Incident | null = null;
+  let entities: Entity[] = [];
+  let tags: Tag[] = [];
 
-  const [incidentRes, entitiesRes, tagsRes] = await Promise.all([
-    supabase.from('incidents').select('*').eq('id', id).eq('user_id', user.id).single(),
-    supabase.from('entities').select('*').eq('incident_id', id),
-    supabase.from('tags').select('*').eq('incident_id', id),
-  ]);
+  try {
+    const supabase = await createServerSupabaseClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-  if (incidentRes.error || !incidentRes.data) notFound();
+    if (user) {
+      const [incidentRes, entitiesRes, tagsRes] = await Promise.all([
+        supabase.from('incidents').select('*').eq('id', id).eq('user_id', user.id).single(),
+        supabase.from('entities').select('*').eq('incident_id', id),
+        supabase.from('tags').select('*').eq('incident_id', id),
+      ]);
 
-  const incident = incidentRes.data;
-  const entities: Entity[] = entitiesRes.data ?? [];
-  const tags: Tag[] = tagsRes.data ?? [];
+      if (!incidentRes.error && incidentRes.data) {
+        incident = incidentRes.data as Incident;
+        entities = (entitiesRes.data ?? []) as Entity[];
+        tags = (tagsRes.data ?? []) as Tag[];
+      }
+    }
+  } catch {
+    // Fall back to mockStore when Supabase is unavailable
+  }
+
+  if (!incident) {
+    if (!demoCookie) {
+      // Still allow mock lookup if user somehow navigated here while authenticated,
+      // otherwise check mockStore when demo cookie is present
+      notFound();
+    }
+    const mockMatch = getMockIncidents().find((i) => i.id === id);
+    if (!mockMatch) notFound();
+    incident = mockMatch;
+    entities = mockMatch.entities ?? [];
+    tags = mockMatch.tags ?? [];
+  }
 
   const cardStyle: React.CSSProperties = {
     background: '#111318',

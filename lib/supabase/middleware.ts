@@ -6,8 +6,9 @@ export async function updateSession(request: NextRequest) {
 
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
   const key = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
+  const isValidUrl = /^https?:\/\/.+/.test(url);
 
-  if (!url || !key) {
+  if (!isValidUrl || !key) {
     return { supabaseResponse, user: null };
   }
 
